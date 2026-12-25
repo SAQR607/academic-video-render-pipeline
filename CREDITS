@@ -1,0 +1,20 @@
+مبادئ الرياضيات والإحصاء (جزء الرياضيات) — Phase 1 silent cut
+
+Assets:
+- University/faculty logos: supplied by the student (source image in the
+  project archive). Black background keyed to transparency and split into
+  zagazig_emblem.png + faculty_text_logo.png with Pillow; artwork unchanged.
+- Academic content and every formula/example: the supplied course PDF
+  (43 pp.), verified visually — see FACTS.md.
+- Fonts: IBM Plex Sans Arabic (Regular/Medium/SemiBold/Bold) — SIL Open
+  Font License 1.1, self-hosted in fonts/ (Google Fonts). Formulas set in
+  the system serif math face (Times New Roman / Georgia) at render time.
+- Music and sound effects: original synthesis in mix.py (numpy; no samples,
+  no third-party recordings). No other audio assets.
+- Title/credit text: student information exactly as supplied in the brief.
+
+Tools: Lemo-Opuscar library (core render/audio/mux tools) — see
+$LIB/LICENSE in the library clone.
+
+The user is responsible for the materials they supplied (logos, course PDF)
+and for any ElevenLabs voice recordings added in Phase 2.

@@ -1,0 +1,103 @@
+name: Render Final Academic Video
+
+# Cloud render + voice synchronization + assembly + QC for the vertical
+# academic film. Media-heavy work runs here, not on the student's machine.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-final
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      LIB: ${{ runner.temp }}/lemo-opuscar
+      REPO: ${{ github.workspace }}
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: System tools (ffmpeg, fonts)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core
+          ffmpeg -version | head -1
+          fc-list | grep -i -E "liberation serif|dejavu serif" | head -3
+
+      - name: Node and Python
+        uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+
+      - name: Python audio dependencies
+        run: |
+          python3 -m venv .venv-ci
+          .venv-ci/bin/pip install -q numpy soundfile
+
+      - name: Clone Lemo-Opuscar library (sparse, like setup.sh)
+        run: |
+          git clone --quiet --depth 1 --filter=blob:none --sparse --branch main \
+            https://github.com/lemomo-ai/lemo-opuscar.git "$LIB"
+          cd "$LIB"
+          git sparse-checkout set --no-cone '/*' '!/styles/*/demo/' '!/styleboard/' \
+            '!/docs/frames/' '!/docs/cover.jpg' '!/docs/opuscar98.jpg' '!/styles/*/poster.jpg' \
+            || git sparse-checkout disable
+          ls core/render | head
+
+      - name: Install renderer dependencies (npm + headless Chromium)
+        working-directory: ${{ runner.temp }}/lemo-opuscar
+        run: |
+          npm install --no-audit --no-fund --loglevel=error
+          node node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell \
+            || node node_modules/playwright-core/cli.js install chromium-headless-shell
+
+      - name: Export sound events from the page
+        run: |
+          cd "$LIB"
+          node core/render/events.mjs "$REPO" --size 1080x1920
+
+      - name: Plan voice-over synchronization
+        run: python3 pipeline/sync_assemble.py plan
+
+      - name: Generate warped music + SFX mix (original synthesis)
+        run: |
+          TOTAL=$(python3 -c "import json;print(json.load(open('sync_plan.json'))['total_new_dur'])")
+          echo "FILM_DUR=$TOTAL"
+          FILM_DUR="$TOTAL" SYNC_PLAN="$REPO/sync_plan.json" EVENTS_JSON="$REPO/events_warped.json" \
+            .venv-ci/bin/python mix.py
+
+      - name: Render silent picture (1080x1920, 30 fps, newest Lemo tools)
+        timeout-minutes: 280
+        run: |
+          cd "$LIB"
+          node core/render/video.mjs "$REPO" --fps 30 --size 1080x1920 --workers 4 \
+            --out "$REPO/out/silent.mp4"
+          ls -lh "$REPO/out/"
+
+      - name: Assemble final video (stretch scenes, duck music under narration)
+        run: python3 pipeline/sync_assemble.py assemble
+
+      - name: Quality control (specs, decode, black/silence, contact sheet)
+        run: python3 pipeline/qc.py
+
+      - name: Upload final video + reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-academic-video
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            out/Final_Academic_Video.mp4
+            Synchronization_Report.md
+            Render_Report.md
+            contact_sheet.jpg
+            sync_plan.json

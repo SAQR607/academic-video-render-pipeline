@@ -1,0 +1,8 @@
+out/
+stills1/
+stills2/
+stills3/
+deliverables/*.mp4
+poster.jpg
+__pycache__/
+*.lock
