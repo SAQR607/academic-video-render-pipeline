@@ -17,9 +17,6 @@ jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 330
-    env:
-      LIB: ${{ runner.temp }}/lemo-opuscar
-      REPO: ${{ github.workspace }}
     steps:
       - name: Check out project
         uses: actions/checkout@v4
@@ -44,6 +41,7 @@ jobs:
 
       - name: Clone Lemo-Opuscar library (sparse, like setup.sh)
         run: |
+          LIB="$RUNNER_TEMP/lemo-opuscar"
           git clone --quiet --depth 1 --filter=blob:none --sparse --branch main \
             https://github.com/lemomo-ai/lemo-opuscar.git "$LIB"
           cd "$LIB"
@@ -53,16 +51,16 @@ jobs:
           ls core/render | head
 
       - name: Install renderer dependencies (npm + headless Chromium)
-        working-directory: ${{ runner.temp }}/lemo-opuscar
         run: |
+          cd "$RUNNER_TEMP/lemo-opuscar"
           npm install --no-audit --no-fund --loglevel=error
           node node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell \
             || node node_modules/playwright-core/cli.js install chromium-headless-shell
 
       - name: Export sound events from the page
         run: |
-          cd "$LIB"
-          node core/render/events.mjs "$REPO" --size 1080x1920
+          cd "$RUNNER_TEMP/lemo-opuscar"
+          node core/render/events.mjs "$GITHUB_WORKSPACE" --size 1080x1920
 
       - name: Plan voice-over synchronization
         run: python3 pipeline/sync_assemble.py plan
@@ -71,16 +69,16 @@ jobs:
         run: |
           TOTAL=$(python3 -c "import json;print(json.load(open('sync_plan.json'))['total_new_dur'])")
           echo "FILM_DUR=$TOTAL"
-          FILM_DUR="$TOTAL" SYNC_PLAN="$REPO/sync_plan.json" EVENTS_JSON="$REPO/events_warped.json" \
+          FILM_DUR="$TOTAL" SYNC_PLAN="$GITHUB_WORKSPACE/sync_plan.json" EVENTS_JSON="$GITHUB_WORKSPACE/events_warped.json" \
             .venv-ci/bin/python mix.py
 
       - name: Render silent picture (1080x1920, 30 fps, newest Lemo tools)
         timeout-minutes: 280
         run: |
-          cd "$LIB"
-          node core/render/video.mjs "$REPO" --fps 30 --size 1080x1920 --workers 4 \
-            --out "$REPO/out/silent.mp4"
-          ls -lh "$REPO/out/"
+          cd "$RUNNER_TEMP/lemo-opuscar"
+          node core/render/video.mjs "$GITHUB_WORKSPACE" --fps 30 --size 1080x1920 --workers 4 \
+            --out "$GITHUB_WORKSPACE/out/silent.mp4"
+          ls -lh "$GITHUB_WORKSPACE/out/"
 
       - name: Assemble final video (stretch scenes, duck music under narration)
         run: python3 pipeline/sync_assemble.py assemble
