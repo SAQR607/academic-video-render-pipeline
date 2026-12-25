@@ -113,9 +113,10 @@ def assemble():
     fc = ("".join(labels) + narr_join +
           f"amix=inputs={len(scenes)}:duration=longest:normalize=0[narr];"
           f"[1:a]apad,atrim=0:{total:.3f},aresample=48000[music];"
-          "[music][narr]sidechaincompress=threshold=0.03:ratio=8:attack=120:release=600[ducked];"
-          "[narr][ducked]amix=inputs=2:duration=first:normalize=0,"
-          "loudnorm=I=-14:TP=-1.3:LRA=11:linear=false,alimiter=limit=0.89[aout]")
+          "[narr]asplit=2[narr_main][narr_key];"
+          "[music][narr_key]sidechaincompress=threshold=0.03:ratio=8:attack=120:release=600[ducked];"
+          "[narr_main][ducked]amix=inputs=2:duration=first:normalize=0[mixed];"
+          "[mixed]loudnorm=I=-14:TP=-1.3:LRA=11:linear=false,alimiter=limit=0.89[aout]")
     dest = ROOT / "out" / "Final_Academic_Video.mp4"
     run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", fc,
          "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
