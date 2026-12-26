@@ -92,15 +92,24 @@ def assemble():
         out = tmp / f"scene_{sc['scene']:02d}.mp4"; parts.append(out)
         if out.exists(): continue
         factor = sc["new_dur"] / sc["orig_dur"]
-        run(["ffmpeg", "-y", "-v", "error", "-ss", str(sc["orig_start"]), "-i", str(silent),
-             "-t", str(sc["orig_dur"]),
-             "-vf", f"setpts={factor:.6f}*PTS,fps=30,scale=1080:1920:flags=lanczos,setsar=1,trim=duration={sc['new_dur']:.3f},setpts=PTS-STARTPTS",
+        # NOTE: trim inside the filter chain. Input-side -ss/-t followed by
+        # setpts silently drops the stretch (verified: output stayed 8.00 s),
+        # which desyncs picture from the warped narration timeline.
+        vf = (f"trim=start={sc['orig_start']}:end={sc['orig_start']+sc['orig_dur']},setpts=PTS-STARTPTS,"
+              f"setpts={factor:.6f}*PTS,fps=30,scale=1080:1920:flags=lanczos,setsar=1,"
+              f"trim=duration={sc['new_dur']:.3f},setpts=PTS-STARTPTS")
+        run(["ffmpeg", "-y", "-v", "error", "-i", str(silent),
+             "-vf", vf,
              "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "16", str(out)])
     concat_list = tmp / "concat.txt"
     concat_list.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in parts), encoding="utf-8")
     video_only = ROOT / "out" / "video_only.mp4"
     run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(concat_list),
          "-c", "copy", str(video_only)])
+    vdur = probe_duration(video_only)
+    print(f"video_only duration {vdur:.2f}s (expected {total:.2f}s)")
+    if abs(vdur - total) > 1.5:
+        sys.exit(f"ABORT: stretched video is {vdur:.2f}s but narration timeline is {total:.2f}s — refusing desynced assembly")
     # audio graph: narration bus from delayed voices; music ducked by sidechain; loudnorm master
     mix = ROOT / "out" / "mix.wav"
     inputs = ["-i", str(video_only), "-i", str(mix)]

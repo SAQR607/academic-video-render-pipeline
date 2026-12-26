@@ -28,6 +28,8 @@ def main():
         ("duration >= 120 s", dur >= 120, f"{dur:.1f} s"),
         ("video codec h264", vs["codec_name"] == "h264", vs["codec_name"]),
         ("audio present (aac)", bool(aus) and aus["codec_name"] == "aac", aus["codec_name"] if aus else "none"),
+        ("video stream fills timeline", abs(float(vs.get("duration", dur)) - dur) < 2.0,
+         f"video {float(vs.get('duration', dur)):.1f}s vs container {dur:.1f}s"),
     ]
     for name, ok, detail in checks:
         note(name, "PASS" if ok else "FAIL", detail)
